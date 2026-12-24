@@ -1,4 +1,4 @@
-# RedLine (hirewire)
+# RedLine
 
 A student–mentor CV review and real-time chat app built as part of my university incubation program. Students upload a PDF resume, browse available experts, submit it for review, and chat in real time with in-app PDF preview and push notifications.
 
@@ -39,9 +39,3 @@ cd frondend-app
 flutter pub get
 flutter run
 ```
-
-## Known Limitations
-
-- `SocketService` connects with `user_id` while `/ws` currently requires `room_id`.
-- Push notifications currently target a single `TARGET_DEVICE_TOKEN` env var instead of per-user tokens.
-- `frondend-app/` folder name typo (kept as-is for now to avoid breaking local paths).
