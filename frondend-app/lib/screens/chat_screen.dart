@@ -1,12 +1,13 @@
-import 'package:flutter/material.dart';
-import 'package:web_socket_channel/web_socket_channel.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:overlay_support/overlay_support.dart';
-import 'package:hirewire/services/socket_services.dart';
-import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:hirewire/services/socket_services.dart';
+import 'package:hirewire/utils/app_colors.dart';
 import 'package:hirewire/utils/constants.dart';
+import 'package:http/http.dart' as http;
+import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 class ChatScreen extends StatefulWidget {
   final String roomId;
@@ -28,20 +29,17 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _isLoading = true;
   String? _uploadedDocUrl;
 
-  String? _lastProcessedMessage;
-  DateTime? _lastProcessedTime;
-
   @override
   void initState() {
     super.initState();
-    // set the active room tracker so notifications are muted for this room
+    // Set active room tracker so notifications are muted for this room.
     CurrentScreenTracker.activeRoomId = widget.roomId;
     _connectToIsolatedRoom();
   }
 
   @override
   void dispose() {
-    // clear it when exiting the chat screen so notifications resume normally!
+    // Clear active room tracker so notifications resume normally.
     CurrentScreenTracker.activeRoomId = null;
     _channel?.sink.close();
     _messageController.dispose();
@@ -61,25 +59,29 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _connectToIsolatedRoom() async {
     final userId = await _storage.read(key: 'user_id');
-    if (userId == null) return;
+    if (userId == null) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
 
     final String standardizedUserId = userId.toString().trim();
 
+    if (!mounted) return;
     setState(() {
       _myUserId = standardizedUserId;
     });
 
     try {
-      // fetch the historical records from postgres endpoint first
       final historyResponse = await http.get(
         Uri.parse("${API.baseUrl}/chat-history/${widget.roomId}"),
       );
 
+      if (!mounted) return;
       if (historyResponse.statusCode == 200) {
         final List<dynamic> pastMessages = jsonDecode(historyResponse.body);
 
         setState(() {
-          _messages.clear(); // Clear cached/stale iterations
+          _messages.clear();
           for (var msg in pastMessages) {
             _messages.add({
               "sender_id": msg["sender_id"],
@@ -94,6 +96,7 @@ class _ChatScreenState extends State<ChatScreen> {
         Uri.parse("${API.baseUrl}/rooms/${widget.roomId}"),
       );
 
+      if (!mounted) return;
       if (roomResponse.statusCode == 200) {
         final Map<String, dynamic> roomData = jsonDecode(roomResponse.body);
         setState(() {
@@ -101,22 +104,22 @@ class _ChatScreenState extends State<ChatScreen> {
         });
       }
     } catch (e) {
-      print("Error loading database message history: $e");
+      debugPrint("Error loading database message history: $e");
     }
 
-    // initialize the live ws channel pool for incoming active text streams
+    if (!mounted) return;
     final wsUrl = Uri.parse("${API.wsUrl}?room_id=${widget.roomId}");
     _channel = WebSocketChannel.connect(wsUrl);
 
     _channel!.stream.listen((message) {
+      if (!mounted) return;
       final data = jsonDecode(message);
       final incomingSenderId = data["sender_id"]?.toString().trim();
 
       if (incomingSenderId == standardizedUserId) {
-        return; // Absolute block for sender echo replication loop
+        return; // Prevent sender echo duplication.
       }
 
-      // 💡 Clean state updates without needing temporary time delays
       setState(() {
         _messages.add({
           "sender_id": data["sender_id"],
@@ -126,7 +129,7 @@ class _ChatScreenState extends State<ChatScreen> {
       });
 
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
-    }, onError: (err) => print("Socket Channel Error: $err"));
+    }, onError: (err) => debugPrint("Socket Channel Error: $err"));
 
     setState(() {
       _isLoading = false;
@@ -139,14 +142,13 @@ class _ChatScreenState extends State<ChatScreen> {
     if (_messageController.text.trim().isEmpty || _myUserId == null) return;
 
     final String messageText = _messageController.text.trim();
-
     final messagePayload = {
       "room_id": widget.roomId,
       "sender_id": _myUserId,
       "content": messageText,
     };
 
-    _channel!.sink.add(jsonEncode(messagePayload));
+    _channel?.sink.add(jsonEncode(messagePayload));
 
     setState(() {
       _messages.add({
@@ -157,7 +159,6 @@ class _ChatScreenState extends State<ChatScreen> {
     });
 
     _messageController.clear();
-
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
   }
 
@@ -166,11 +167,11 @@ class _ChatScreenState extends State<ChatScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) {
+      builder: (sheetContext) {
         return Container(
-          height: MediaQuery.of(context).size.height * 0.85,
+          height: MediaQuery.of(sheetContext).size.height * 0.85,
           decoration: const BoxDecoration(
-            color: Color(0xFF141C33), // Dark Surface Card Layer
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: Column(
@@ -194,10 +195,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   children: [
                     const Row(
                       children: [
-                        Icon(
-                          Icons.picture_as_pdf,
-                          color: Color(0xFFFF3131),
-                        ), // RedLine Red Accent
+                        Icon(Icons.picture_as_pdf, color: AppColors.mainRed),
                         SizedBox(width: 8),
                         Text(
                           "Live Document Portfolio Preview",
@@ -215,7 +213,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         color: Colors.white70,
                         size: 20,
                       ),
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => Navigator.pop(sheetContext),
                     ),
                   ],
                 ),
@@ -223,21 +221,19 @@ class _ChatScreenState extends State<ChatScreen> {
               const Divider(height: 1, color: Colors.white10),
               Expanded(
                 child: Container(
-                  color: const Color(
-                    0xFF0A0F1D,
-                  ), // Deep Dark Canvas for PDF base contrast
+                  color: AppColors.bgBlue,
                   child: SfPdfViewer.network(
                     url,
                     canShowScrollHead: true,
                     canShowScrollStatus: true,
                     onDocumentLoadFailed:
                         (PdfDocumentLoadFailedDetails details) {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          ScaffoldMessenger.of(sheetContext).showSnackBar(
                             SnackBar(
                               content: Text(
                                 "Failed to render PDF: ${details.description}",
                               ),
-                              backgroundColor: const Color(0xFFFF3131),
+                              backgroundColor: AppColors.mainRed,
                             ),
                           );
                         },
@@ -251,12 +247,81 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Widget _buildMessageBubble(BuildContext context, Map<String, dynamic> msg) {
+    final bool isMe = msg["is_me"] == true;
+    return Align(
+      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.of(context).size.width * 0.75,
+        ),
+        decoration: BoxDecoration(
+          color: isMe ? AppColors.mainRed : AppColors.surfaceCard,
+          borderRadius: BorderRadius.circular(16).copyWith(
+            bottomRight: isMe ? Radius.zero : const Radius.circular(16),
+            bottomLeft: isMe ? const Radius.circular(16) : Radius.zero,
+          ),
+        ),
+        child: Text(
+          msg["content"] ?? "",
+          style: const TextStyle(color: Colors.white, fontSize: 15),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMessageInput() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      color: AppColors.bgBlue,
+      child: SafeArea(
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _messageController,
+                style: const TextStyle(color: Colors.white),
+                maxLines: null,
+                keyboardType: TextInputType.multiline,
+                decoration: InputDecoration(
+                  hintText: "Write your message here...",
+                  hintStyle: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 14,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: BorderSide.none,
+                  ),
+                  fillColor: AppColors.surfaceCard,
+                  filled: true,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              icon: const Icon(Icons.send, color: AppColors.mainRed),
+              onPressed: _sendMessage,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0F1D), // Base Dark
+      backgroundColor: AppColors.bgBlue,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0A0F1D),
+        backgroundColor: AppColors.bgBlue,
         elevation: 0,
         title: Text(
           widget.expertName,
@@ -274,7 +339,7 @@ class _ChatScreenState extends State<ChatScreen> {
               child: IconButton(
                 icon: const Icon(
                   Icons.picture_as_pdf_rounded,
-                  color: Color(0xFFFF3131),
+                  color: AppColors.mainRed,
                   size: 26,
                 ),
                 tooltip: "Review Uploaded Document",
@@ -285,7 +350,7 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       body: _isLoading
           ? const Center(
-              child: CircularProgressIndicator(color: Color(0xFFFF3131)),
+              child: CircularProgressIndicator(color: AppColors.mainRed),
             )
           : Column(
               children: [
@@ -294,103 +359,11 @@ class _ChatScreenState extends State<ChatScreen> {
                     controller: _scrollController,
                     padding: const EdgeInsets.all(16),
                     itemCount: _messages.length,
-                    itemBuilder: (context, index) {
-                      final msg = _messages[index];
-                      final isMe = msg["is_me"] == true;
-
-                      return Align(
-                        alignment: isMe
-                            ? Alignment.centerRight
-                            : Alignment.centerLeft,
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(vertical: 4),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          constraints: BoxConstraints(
-                            maxWidth: MediaQuery.of(context).size.width * 0.75,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isMe
-                                ? const Color(
-                                    0xFFFF3131,
-                                  ) // Sender: RedLine Neon Red
-                                : const Color(
-                                    0xFF141C33,
-                                  ), // Recipient: Secondary Elevated Dark Blue
-                            borderRadius: BorderRadius.circular(16).copyWith(
-                              bottomRight: isMe
-                                  ? const Radius.circular(0)
-                                  : const Radius.circular(16),
-                              bottomLeft: isMe
-                                  ? const Radius.circular(16)
-                                  : const Radius.circular(0),
-                            ),
-                          ),
-                          child: Text(
-                            msg["content"] ?? "",
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
+                    itemBuilder: (context, index) =>
+                        _buildMessageBubble(context, _messages[index]),
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  color: const Color(0xFF0A0F1D),
-                  child: SafeArea(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _messageController,
-                            style: const TextStyle(color: Colors.white),
-                            maxLines: null,
-                            keyboardType: TextInputType.multiline,
-                            decoration: InputDecoration(
-                              hintText: "Write your message here...",
-                              hintStyle: const TextStyle(
-                                color: Color(0xFF8E9AA8),
-                                fontSize: 14,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(24),
-                                borderSide: BorderSide.none,
-                              ),
-                              fillColor: const Color(
-                                0xFF141C33,
-                              ), // Match deep text layer fill
-                              filled: true,
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 10,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.send,
-                            color: Color(
-                              0xFFFF3131,
-                            ), // Purged LinkedIn Blue for Neon Red
-                          ),
-                          onPressed: _sendMessage,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                _buildMessageInput(),
               ],
             ),
     );

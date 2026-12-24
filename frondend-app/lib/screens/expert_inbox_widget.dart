@@ -1,9 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
-import 'package:hirewire/utils/constants.dart';
 import 'package:hirewire/screens/chat_screen.dart';
+import 'package:hirewire/utils/app_colors.dart';
+import 'package:hirewire/utils/constants.dart';
+import 'package:http/http.dart' as http;
 
 class ExpertInboxWidget extends StatefulWidget {
   const ExpertInboxWidget({super.key});
@@ -25,22 +27,28 @@ class _ExpertInboxWidgetState extends State<ExpertInboxWidget> {
 
   Future<void> _fetchActiveRooms() async {
     final myId = await _storage.read(key: 'user_id');
-    if (myId == null) return;
+    if (myId == null) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
 
     try {
       final response = await http.get(
         Uri.parse("${API.baseUrl}/expert-rooms/$myId"),
       );
 
+      if (!mounted) return;
       if (response.statusCode == 200) {
         setState(() {
           _activeRooms = jsonDecode(response.body);
           _isLoading = false;
         });
+      } else {
+        setState(() => _isLoading = false);
       }
     } catch (e) {
-      print("Error fetching expert inbox: $e");
-      setState(() => _isLoading = false);
+      debugPrint("Error fetching expert inbox: $e");
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -48,7 +56,7 @@ class _ExpertInboxWidgetState extends State<ExpertInboxWidget> {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Center(
-        child: CircularProgressIndicator(color: Color(0xFFFF3131)),
+        child: CircularProgressIndicator(color: AppColors.mainRed),
       );
     }
 
@@ -59,10 +67,10 @@ class _ExpertInboxWidgetState extends State<ExpertInboxWidget> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
+              const Icon(
                 Icons.chat_bubble_outline,
                 size: 64,
-                color: Color(0xFF141C33),
+                color: AppColors.surfaceCard,
               ),
               const SizedBox(height: 16),
               Text(
@@ -74,9 +82,9 @@ class _ExpertInboxWidgetState extends State<ExpertInboxWidget> {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
+              const Text(
                 "When students text you, rooms will show up here.",
-                style: TextStyle(color: Color(0xFF8E9AA8), fontSize: 13),
+                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
               ),
             ],
           ),
@@ -85,24 +93,26 @@ class _ExpertInboxWidgetState extends State<ExpertInboxWidget> {
     }
 
     return ListView.builder(
-      shrinkWrap:
-          true, // Allows it to sit cleanly inside a SingleChildScrollView
+      shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: _activeRooms.length,
       itemBuilder: (context, index) {
         final room = _activeRooms[index];
-        final studentName = room['student_name'] ?? "Student";
+        final studentName = (room['student_name'] ?? "Student").toString();
         final roomId = room['room_id'];
+        final avatarLetter = studentName.isNotEmpty
+            ? studentName[0].toUpperCase()
+            : 'S';
 
         return Container(
           margin: const EdgeInsets.symmetric(vertical: 6),
           decoration: BoxDecoration(
-            color: const Color(0xFF141C33),
+            color: AppColors.surfaceCard,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: Colors.white10, width: 0.5),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.03),
+                color: Colors.black.withValues(alpha: 0.03),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -114,26 +124,29 @@ class _ExpertInboxWidgetState extends State<ExpertInboxWidget> {
               vertical: 8,
             ),
             leading: CircleAvatar(
-              backgroundColor: const Color(0xFFFF3131).withOpacity(0.1),
-              foregroundColor: const Color(0xFFFF3131),
+              backgroundColor: AppColors.mainRed.withValues(alpha: 0.1),
+              foregroundColor: AppColors.mainRed,
               child: Text(
-                studentName[0].toUpperCase(),
+                avatarLetter,
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
             title: Text(
               studentName,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, 
-              color: Color(0xFF8E9AA8)),
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+                color: AppColors.textMuted,
+              ),
             ),
             subtitle: const Text(
               "Tap to join consultation room",
-              style: TextStyle(color: Color(0xFF8E9AA8), fontSize: 13),
+              style: TextStyle(color: AppColors.textMuted, fontSize: 13),
             ),
             trailing: const Icon(
               Icons.arrow_forward_ios,
               size: 16,
-              color: Color(0xFF8E9AA8),
+              color: AppColors.textMuted,
             ),
             onTap: () {
               Navigator.push(

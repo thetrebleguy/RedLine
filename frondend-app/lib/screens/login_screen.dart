@@ -1,6 +1,7 @@
-import 'dashboard_screen.dart';
 import 'package:flutter/material.dart';
-import '../services/auth_service.dart';
+import 'package:hirewire/services/auth_service.dart';
+import 'package:hirewire/utils/app_colors.dart';
+import 'dashboard_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -12,12 +13,14 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  bool _isLogin = true;
+  final _nameController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _companyController = TextEditingController();
   final _authService = AuthService();
 
-  // for the REGISTERATION
+  bool _isLogin = true;
   String _selectedRole = "student";
-  List<String> _specialties = [
+  final List<String> _specialties = [
     "UI/UX",
     "DevOps",
     "Game Dev",
@@ -28,41 +31,44 @@ class _LoginScreenState extends State<LoginScreen> {
   ];
   String _selectedSpecialty = "UI/UX";
   bool _isWorking = false;
-  final _nameController = TextEditingController();
-  final _phoneController = TextEditingController();
-  final _companyController = TextEditingController();
 
-  void _handleAuth() async {
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    _nameController.dispose();
+    _phoneController.dispose();
+    _companyController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleAuth() async {
     final email = _emailController.text;
     final password = _passwordController.text;
 
-    bool success;
+    final bool success;
     if (_isLogin) {
       success = await _authService.login(email, password);
     } else {
       success = await _authService.register(
         email: email,
         password: password,
-        user_name: _nameController.text,
-        phone_number: _phoneController.text,
+        userName: _nameController.text,
+        phoneNumber: _phoneController.text,
         role: _selectedRole.toLowerCase(),
-        current_company: _isWorking ? _companyController.text : "None",
+        currentCompany: _isWorking ? _companyController.text : "None",
         specialization: _selectedSpecialty,
       );
     }
 
-    // print("Step 1: Auth attempt finished. Success = $success");
-    if (success) {
-      // navigate to dashboard screen
-      if (!mounted) return;
+    if (!mounted) return;
 
-      // print("Step 2: Navigating to Dashboard...");
+    if (success) {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(builder: (context) => const DashboardScreen()),
       );
     } else {
-      // show error in a snack bar
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text("Authentication Failed!")));
@@ -82,26 +88,112 @@ class _LoginScreenState extends State<LoginScreen> {
         style: const TextStyle(color: Colors.white),
         decoration: InputDecoration(
           labelText: labelText,
-          labelStyle: const TextStyle(color: Color(0xFF8E9AA8)),
+          labelStyle: const TextStyle(color: AppColors.textMuted),
           filled: true,
-          fillColor: const Color(0xFF141C33), // Dark Card Surface
+          fillColor: AppColors.surfaceCard,
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: const BorderSide(color: Colors.white10),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Color(0xFFFF3131), width: 1.5),
+            borderSide: const BorderSide(color: AppColors.mainRed, width: 1.5),
           ),
         ),
       ),
     );
   }
 
+  Widget _buildRoleFields(BuildContext context) {
+    return Column(
+      children: [
+        const SizedBox(height: 12),
+        Theme(
+          data: Theme.of(context).copyWith(canvasColor: AppColors.surfaceCard),
+          child: DropdownButtonFormField<String>(
+            initialValue: _selectedRole,
+            decoration: InputDecoration(
+              labelText: "Select Role",
+              labelStyle: const TextStyle(color: AppColors.textMuted),
+              filled: true,
+              fillColor: AppColors.surfaceCard,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            items: const [
+              DropdownMenuItem(
+                value: "student",
+                child: Text("Student", style: TextStyle(color: Colors.white)),
+              ),
+              DropdownMenuItem(
+                value: "expert",
+                child: Text(
+                  "Expert / Mentor",
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+            onChanged: (val) =>
+                setState(() => _selectedRole = val ?? "student"),
+          ),
+        ),
+        if (_selectedRole == "expert") ...[
+          const SizedBox(height: 12),
+          Theme(
+            data: Theme.of(
+              context,
+            ).copyWith(canvasColor: AppColors.surfaceCard),
+            child: DropdownButtonFormField<String>(
+              initialValue: _selectedSpecialty,
+              decoration: InputDecoration(
+                labelText: "Specialty Field",
+                labelStyle: const TextStyle(color: AppColors.textMuted),
+                filled: true,
+                fillColor: AppColors.surfaceCard,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              items: _specialties
+                  .map(
+                    (s) => DropdownMenuItem(
+                      value: s,
+                      child: Text(
+                        s,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (val) =>
+                  setState(() => _selectedSpecialty = val ?? "Web Dev"),
+            ),
+          ),
+          const SizedBox(height: 8),
+          CheckboxListTile(
+            title: const Text(
+              "Working at a company?",
+              style: TextStyle(color: Colors.white, fontSize: 14),
+            ),
+            activeColor: AppColors.mainRed,
+            value: _isWorking,
+            onChanged: (val) => setState(() => _isWorking = val ?? false),
+          ),
+          if (_isWorking)
+            _buildCustomTextField(
+              controller: _companyController,
+              labelText: "Company Name",
+            ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0F1D), // Deep Charcoal Blue
+      backgroundColor: AppColors.bgBlue,
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
@@ -109,13 +201,12 @@ class _LoginScreenState extends State<LoginScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // BRAND LOGO TAGLINE
               const Text(
                 "REDLINE",
                 style: TextStyle(
                   fontSize: 36,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFFFF3131), // Neon Red Tagline
+                  color: AppColors.mainRed,
                   letterSpacing: 2,
                 ),
               ),
@@ -125,13 +216,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
-                  color: Color(0xFF8E9AA8),
+                  color: AppColors.textMuted,
                   fontWeight: FontWeight.w500,
                 ),
               ),
               const SizedBox(height: 40),
-
-              // DYNAMIC HEADER
               Text(
                 _isLogin ? "Welcome Back" : "Create Account",
                 style: const TextStyle(
@@ -141,8 +230,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-
-              // FORM FIELDS
               if (!_isLogin) ...[
                 _buildCustomTextField(
                   controller: _nameController,
@@ -153,7 +240,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   labelText: "Phone Number",
                 ),
               ],
-
               _buildCustomTextField(
                 controller: _emailController,
                 labelText: "Email Address",
@@ -163,97 +249,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 labelText: "Password",
                 obscureText: true,
               ),
-
-              // CONDITIONAL REGISTRATION DROPDOWNS
-              if (!_isLogin) ...[
-                const SizedBox(height: 12),
-                Theme(
-                  data: Theme.of(
-                    context,
-                  ).copyWith(canvasColor: const Color(0xFF141C33)),
-                  child: DropdownButtonFormField<String>(
-                    value: _selectedRole,
-                    decoration: InputDecoration(
-                      labelText: "Select Role",
-                      labelStyle: const TextStyle(color: Color(0xFF8E9AA8)),
-                      filled: true,
-                      fillColor: const Color(0xFF141C33),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    items: const [
-                      DropdownMenuItem(
-                        value: "student",
-                        child: Text(
-                          "Student",
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: "expert",
-                        child: Text(
-                          "Expert / Mentor",
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ),
-                    ],
-                    onChanged: (val) =>
-                        setState(() => _selectedRole = val ?? "student"),
-                  ),
-                ),
-                if (_selectedRole == "expert") ...[
-                  const SizedBox(height: 12),
-                  Theme(
-                    data: Theme.of(
-                      context,
-                    ).copyWith(canvasColor: const Color(0xFF141C33)),
-                    child: DropdownButtonFormField<String>(
-                      value: _selectedSpecialty,
-                      decoration: InputDecoration(
-                        labelText: "Specialty Field",
-                        labelStyle: const TextStyle(color: Color(0xFF8E9AA8)),
-                        filled: true,
-                        fillColor: const Color(0xFF141C33),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      items: _specialties
-                          .map(
-                            (s) => DropdownMenuItem(
-                              value: s,
-                              child: Text(
-                                s,
-                                style: const TextStyle(color: Colors.white),
-                              ),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (val) =>
-                          setState(() => _selectedSpecialty = val ?? "Web Dev"),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  CheckboxListTile(
-                    title: const Text(
-                      "Working at a company?",
-                      style: TextStyle(color: Colors.white, fontSize: 14),
-                    ),
-                    activeColor: const Color(0xFFFF3131),
-                    value: _isWorking,
-                    onChanged: (val) =>
-                        setState(() => _isWorking = val ?? false),
-                  ),
-                  if (_isWorking)
-                    _buildCustomTextField(
-                      controller: _companyController,
-                      labelText: "Company Name",
-                    ),
-                ],
-              ],
-
-              // BUTTON TO CLICK
+              if (!_isLogin) _buildRoleFields(context),
               const SizedBox(height: 32),
               SizedBox(
                 width: double.infinity,
@@ -261,9 +257,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: ElevatedButton(
                   onPressed: _handleAuth,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(
-                      0xFFFF3131,
-                    ), // Fixed from Purple to Neon Red
+                    backgroundColor: AppColors.mainRed,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -286,7 +280,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   _isLogin
                       ? "Don't have an account? Register"
                       : "Already have an account? Login",
-                  style: const TextStyle(color: Color(0xFF8E9AA8)),
+                  style: const TextStyle(color: AppColors.textMuted),
                 ),
               ),
             ],
