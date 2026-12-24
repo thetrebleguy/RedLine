@@ -1,27 +1,26 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
-	"sync"
-	"context"
 	"log"
+	"net/http"
 	"os"
+	"sync"
 
 	firebase "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
-	"google.golang.org/api/option"
 	"github.com/gorilla/websocket"
+	"google.golang.org/api/option"
 )
 
 var upgraderWS = websocket.Upgrader{
-    CheckOrigin: func(r *http.Request) bool { return true }, // allow all devices to connect
+	CheckOrigin: func(r *http.Request) bool { return true }, // allow all devices to connect
 }
 
 // keep track of all active device connections
 var chatRoomsPool = make(map[string]map[*websocket.Conn]bool)
-var broadcast = make(chan []byte)
 var poolMutex sync.Mutex
 
 var fcmClient *messaging.Client
@@ -48,14 +47,14 @@ func HandleWebSockets(w http.ResponseWriter, r *http.Request) {
 
 	roomID := r.URL.Query().Get("room_id")
 	if roomID == "" {
-		return 
+		return
 	}
 
 	conn, err := upgraderWS.Upgrade(w, r, nil)
-    if err != nil {
-        return
-    }
-    defer conn.Close()
+	if err != nil {
+		return
+	}
+	defer conn.Close()
 
 	poolMutex.Lock()
 	if chatRoomsPool[roomID] == nil {
@@ -90,7 +89,7 @@ func HandleWebSockets(w http.ResponseWriter, r *http.Request) {
 						fmt.Println("Warning: TARGET_DEVICE_TOKEN is empty in environment variables")
 						return
 					}
-					
+
 					msgPayload := &messaging.Message{
 						Token: targetDeviceToken,
 						Notification: &messaging.Notification{
@@ -106,19 +105,8 @@ func HandleWebSockets(w http.ResponseWriter, r *http.Request) {
 					if err != nil {
 						fmt.Printf("FCM Error pushing notification: %v\n", err)
 					} else {
-						fmt.Printf("Successfully sent cloud push message response!", response)
+						fmt.Printf("Successfully sent cloud push message response: %s\n", response)
 					}
-
-					// 3. Broadcast to all active websockets in the room
-					poolMutex.Lock()
-					for clientConn := range chatRoomsPool[req.RoomID] {
-						err := clientConn.WriteMessage(websocket.TextMessage, msgBytes)
-						if err != nil {
-							clientConn.Close()
-							delete(chatRoomsPool[req.RoomID], clientConn)
-						}
-					}
-					poolMutex.Unlock()
 				}(data)
 			}
 		}

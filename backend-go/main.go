@@ -2,30 +2,23 @@ package main
 
 import (
 	"database/sql"
-	"log"
-	"net/http"
-	"os"
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
+	"log"
+	"net/http"
+	"os"
 )
 
 type User struct {
-	ID					string `json:"user_id"`
-	UserName 			string `json:"user_name"`
-	Email				string `json:"email"`
-	PasswordHash		string `json:"-"`
-	PhoneNumber     	string `json:"phone_number"`
-	Role				string `json:"role"`
-	CurrentCompany		string `json:"current_company"`
-	Specialization		string `json:"specialization"`
-}
-
-type CVSubmission struct {
-    UserID    string `json:"user_id"`
-    ExpertID  string `json:"expert_id"`
-    FileURL   string `json:"file_url"`
-    Status    string `json:"status"`
+	ID             string `json:"user_id"`
+	UserName       string `json:"user_name"`
+	Email          string `json:"email"`
+	PasswordHash   string `json:"-"`
+	PhoneNumber    string `json:"phone_number"`
+	Role           string `json:"role"`
+	CurrentCompany string `json:"current_company"`
+	Specialization string `json:"specialization"`
 }
 
 type ChatRoomRequest struct {
@@ -42,26 +35,26 @@ type MessageRequest struct {
 }
 
 func CORSMiddleware() gin.HandlerFunc {
-    return func(c *gin.Context) {
-        // allows phone/emulator to talk to the server
-        c.Writer.Header().Set("Access-Control-Allow-Origin", "*") 
-        c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
-        c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With")
-        c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT")
+	return func(c *gin.Context) {
+		// allows phone/emulator to talk to the server
+		c.Writer.Header().Set("Access-Control-Allow-Origin", "*")
+		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
+		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With")
+		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT")
 
-        // check handling
-        if c.Request.Method == "OPTIONS" {
-            c.AbortWithStatus(204)
-            return
-        }
+		// check handling
+		if c.Request.Method == "OPTIONS" {
+			c.AbortWithStatus(204)
+			return
+		}
 
-        c.Next()
-    }
+		c.Next()
+	}
 }
 
 var db *sql.DB
 
-func main(){
+func main() {
 	err := godotenv.Load()
 	if err != nil {
 		log.Println("Warning: No .env file found. Falling back to system environment variables.")
@@ -76,6 +69,7 @@ func main(){
 	if err = db.Ping(); err != nil {
 		log.Fatal("Database unreachable:", err)
 	}
+	defer db.Close()
 
 	// setup routes
 	r := gin.Default()
@@ -106,7 +100,6 @@ func main(){
 	r.GET("/expert-rooms/:expert_id", GetExpertChatRooms)
 	r.GET("/chat-history/:room_id", GetChatHistory)
 	r.GET("/rooms/:room_id", GetRoomDetails)
-
 
 	// 4. Start Server
 	r.Run(":8080")

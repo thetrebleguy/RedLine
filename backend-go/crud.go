@@ -2,30 +2,30 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
-	"log"
-	
-	"database/sql"
-	"golang.org/x/crypto/bcrypt"
+
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/bcrypt"
 )
 
-
 // REGISTER USER
-func RegisterUser (c *gin.Context) {
+func RegisterUser(c *gin.Context) {
 	var input struct {
-		UserName		string `json:"user_name"`
-		Email			string `json:"email"`
-		Password		string `json:"password"`
-		PhoneNumber		string `json:"phone_number"`
-		Role			string `json:"role"`
-		CurrentCompany 	string `json:"current_company"`
-		Specialization 	string `json:"specialization"`
+		UserName       string `json:"user_name"`
+		Email          string `json:"email"`
+		Password       string `json:"password"`
+		PhoneNumber    string `json:"phone_number"`
+		Role           string `json:"role"`
+		CurrentCompany string `json:"current_company"`
+		Specialization string `json:"specialization"`
 	}
 
 	// parse the json
@@ -33,7 +33,7 @@ func RegisterUser (c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	
+
 	// hash the password
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
 	if err != nil {
@@ -45,39 +45,39 @@ func RegisterUser (c *gin.Context) {
 	query := `INSERT INTO users (user_name, email, password_hash, phone_number, role, current_company, specialization) 
               VALUES ($1, $2, $3, $4, $5, $6, $7) 
               RETURNING user_id`
-    
-    // create a variable to hold the new ID
-    var newID string
 
-    // use QueryRow instead of Exec so we can .Scan() the ID into our variable
-    err = db.QueryRow(query, 
-        input.UserName, 
-        input.Email, 
-        string(hashedPassword), 
-        input.PhoneNumber, 
-        input.Role, 
-        input.CurrentCompany, 
-        input.Specialization,
-    ).Scan(&newID)
+	// create a variable to hold the new ID
+	var newID string
 
-    if err != nil {
-        fmt.Println("DATABASE ERROR:", err) 
-        c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-        return
-    }
+	// use QueryRow instead of Exec so we can .Scan() the ID into our variable
+	err = db.QueryRow(query,
+		input.UserName,
+		input.Email,
+		string(hashedPassword),
+		input.PhoneNumber,
+		input.Role,
+		input.CurrentCompany,
+		input.Specialization,
+	).Scan(&newID)
 
-    // now use that newID variable in your response
-    c.JSON(201, gin.H{
-        "message": "User created successfully",
-        "user_id": newID, 
-    })
+	if err != nil {
+		fmt.Println("DATABASE ERROR:", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	// now use that newID variable in your response
+	c.JSON(201, gin.H{
+		"message": "User created successfully",
+		"user_id": newID,
+	})
 }
 
 // LOGIN
-func LoginUser (c *gin.Context) {
+func LoginUser(c *gin.Context) {
 	var loginReq struct {
-		Email		string `json:"email"`
-		Password	string `json:"password"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
 	}
 
 	if err := c.ShouldBindJSON(&loginReq); err != nil {
@@ -91,57 +91,57 @@ func LoginUser (c *gin.Context) {
 	err := db.QueryRow(query, loginReq.Email).Scan(&userID, &storedHash)
 
 	// if email invalid
-    if err != nil {
-        c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid email or password"})
-        return
-    }
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid email or password"})
+		return
+	}
 
 	// if password invalid
 	err = bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(loginReq.Password))
-    if err != nil {
-        c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid email or password"})
-        return
-    }
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid email or password"})
+		return
+	}
 
 	// success!
 	c.JSON(http.StatusOK, gin.H{
-        "message": "Login successful!",
-        "user_id": userID,
-    })
+		"message": "Login successful!",
+		"user_id": userID,
+	})
 }
 
-func GetUserProfile (c *gin.Context) {
-	 id := c.Param("id") 
-    var name, role, spec, company string
-	
+func GetUserProfile(c *gin.Context) {
+	id := c.Param("id")
+	var name, role, spec, company string
+
 	err := db.QueryRow("SELECT user_name, role, specialization, current_company FROM users WHERE user_id = $1::uuid", id).
-    	Scan(&name, &role, &spec, &company)
+		Scan(&name, &role, &spec, &company)
 
 	if err != nil {
-        c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
-        return
-    }
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+		return
+	}
 
-    c.JSON(http.StatusOK, gin.H{
-        "user_name":      name,
-        "role":           role,
-        "specialization": spec,
-        "company":        company,
-    })
+	c.JSON(http.StatusOK, gin.H{
+		"user_name":      name,
+		"role":           role,
+		"specialization": spec,
+		"company":        company,
+	})
 }
 
 // SUBMIT CV
-func SubmitCV (c *gin.Context) {
+func SubmitCV(c *gin.Context) {
 	var req struct {
-        StudentID string `json:"student_id"`
-        ExpertID  string `json:"expert_id"`
-        FileURL   string `json:"file_url"`
-    }
+		StudentID string `json:"student_id"`
+		ExpertID  string `json:"expert_id"`
+		FileURL   string `json:"file_url"`
+	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid data format"})
-        return
-    }
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid data format"})
+		return
+	}
 
 	var lastInsertID string
 	query := `INSERT INTO review_request (student_id, expert_id, file_url, status) 
@@ -150,36 +150,40 @@ func SubmitCV (c *gin.Context) {
 
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save submission"})
-        return
-    }
+		return
+	}
 
 	c.JSON(http.StatusOK, gin.H{
-        "message": "CV submitted successfully for review!",
-        "status":  "pending",
-    })
+		"message": "CV submitted successfully for review!",
+		"status":  "pending",
+	})
 }
 
 // GET EXPERT
-func GetExperts (c *gin.Context) {
+func GetExperts(c *gin.Context) {
 	rows, err := db.Query("SELECT user_id, user_name, current_company, specialization FROM users WHERE role = 'expert'")
-	
+
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-        return
+		return
 	}
 	defer rows.Close()
 
-	var experts []map[string]interface{}
-    for rows.Next() {
-        var id, name, company, spec string
-        rows.Scan(&id, &name, &company, &spec)
-        experts = append(experts, map[string]interface{}{
-            "id":              id,
-            "name":            name,
-            "current_company": company,
-            "specialization":  spec,
-        })
-    }
+	experts := []map[string]interface{}{}
+	for rows.Next() {
+		var id, name string
+		var company, spec sql.NullString
+		if err := rows.Scan(&id, &name, &company, &spec); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan expert data"})
+			return
+		}
+		experts = append(experts, map[string]interface{}{
+			"id":              id,
+			"name":            name,
+			"current_company": company.String,
+			"specialization":  spec.String,
+		})
+	}
 
 	c.JSON(http.StatusOK, experts)
 }
@@ -188,7 +192,7 @@ func GetExperts (c *gin.Context) {
 func UploadToStorage(c *gin.Context) {
 	header, err := c.FormFile("file")
 
-	if (err != nil) {
+	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "No file received"})
 		return
 	}
@@ -213,8 +217,9 @@ func UploadToStorage(c *gin.Context) {
 		return
 	}
 
-	// generate a unique file name
-	uniqueFilename := fmt.Sprintf("%d_%s", time.Now().UnixNano(), header.Filename)
+	// generate a unique, URL-safe file name
+	safeName := strings.ReplaceAll(filepath.Base(header.Filename), " ", "_")
+	uniqueFilename := fmt.Sprintf("%d_%s", time.Now().UnixNano(), safeName)
 	supabaseURL := os.Getenv("SUPABASE_URL")
 	supabaseKey := os.Getenv("SUPABASE_KEY")
 	uploadURL := fmt.Sprintf("%s/storage/v1/object/resumes/%s", supabaseURL, uniqueFilename)
@@ -238,7 +243,7 @@ func UploadToStorage(c *gin.Context) {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		bodyBytes, _ := io.ReadAll(resp.Body)
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"error":  "Supabase Storage engine error response",
@@ -256,7 +261,7 @@ func UploadToStorage(c *gin.Context) {
 	})
 }
 
-func CreateChatRoom (c *gin.Context) {
+func CreateChatRoom(c *gin.Context) {
 	var req ChatRoomRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request parameters"})
@@ -392,7 +397,7 @@ func GetRoomDetails(c *gin.Context) {
 	roomID := c.Param("room_id")
 
 	var studentID, expertID string
-	var fileURL sql.NullString 
+	var fileURL sql.NullString
 
 	query := `
 		SELECT 
@@ -408,10 +413,10 @@ func GetRoomDetails(c *gin.Context) {
 		LIMIT 1
 	`
 	err := db.QueryRow(query, roomID).Scan(&studentID, &expertID, &fileURL)
-	
+
 	if err != nil {
 		log.Printf("❌ Database query failed for room %s: %v", roomID, err)
-		
+
 		if err == sql.ErrNoRows {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Room not found"})
 			return
